@@ -35,6 +35,7 @@ const UA = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML,
 
 const log = [];
 let tokenBroke = false;   // set when an Instagram token is present but rejected
+let dataAccessEnds = '';  // set when the token's data access ends within 14 days
 function note(platform, ok, detail) {
   log.push(`${ok ? '  ok  ' : ' skip '} ${platform.padEnd(10)} ${detail}`);
 }
@@ -165,6 +166,7 @@ async function instagram(prev) {
     if (!res.ok) throw new Error(body?.error?.message || `HTTP ${res.status}`);
     if (!Number.isFinite(body.followers_count)) throw new Error('no followers_count in response');
     note('instagram', true, `${body.followers_count} followers`);
+    await checkDataAccess(token);
     return { ...prev, followers: body.followers_count };
   } catch (err) {
     note('instagram', false, `Graph API failed (${err.message}) — keeping previous value`);
@@ -173,6 +175,24 @@ async function instagram(prev) {
     tokenBroke = true;
     return prev;
   }
+}
+
+/**
+ * Meta cuts a token off from data about 90 days after the person last
+ * approved the app ("data access"), even when the token itself never expires.
+ * Two weeks before that, fail the run so GitHub emails while there's time to
+ * make a new token with scripts/set-ig-token.mjs.
+ */
+async function checkDataAccess(token) {
+  try {
+    const res = await fetch(`https://graph.facebook.com/debug_token?input_token=${token}&access_token=${token}`);
+    const until = (await res.json())?.data?.data_access_expires_at;
+    if (!until) return;
+    const date = new Date(until * 1000).toISOString().slice(0, 10);
+    const days = Math.floor((until * 1000 - Date.now()) / 864e5);
+    note('instagram', true, `token can read data until ${date} (${days} days)`);
+    if (days < 14) dataAccessEnds = date;
+  } catch { /* a failed check never blocks the count */ }
 }
 
 /* ─────────────── main ─────────────── */
@@ -209,4 +229,7 @@ if (changed) {
 // Tell the workflow, which fails the run (after committing the other counts).
 if (tokenBroke && process.env.GITHUB_OUTPUT) {
   await writeFile(process.env.GITHUB_OUTPUT, 'ig_failed=true\n', { flag: 'a' });
+}
+if (dataAccessEnds && process.env.GITHUB_OUTPUT) {
+  await writeFile(process.env.GITHUB_OUTPUT, `ig_access_ends=${dataAccessEnds}\n`, { flag: 'a' });
 }

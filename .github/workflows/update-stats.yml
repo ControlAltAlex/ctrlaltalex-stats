@@ -46,3 +46,10 @@ jobs:
         run: |
           echo "::error::Instagram's API rejected IG_ACCESS_TOKEN, so the follower count was not updated. Make a new token (see README) and replace the secret."
           exit 1
+
+      # Two weeks' warning before Meta's 90-day data-access window closes.
+      - name: Warn that the Instagram token needs renewing soon
+        if: steps.fetch.outputs.ig_access_ends != ''
+        run: |
+          echo "::error::IG_ACCESS_TOKEN stops reading Instagram on ${{ steps.fetch.outputs.ig_access_ends }}. The count still updated today. Make a new token (README, 'Instagram token') before then."
+          exit 1

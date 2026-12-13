@@ -32,42 +32,39 @@ keeps the previous value, so a blocked request never zeroes a count.
 
 ## Instagram token (one-time setup)
 
-Without a token Instagram blocks the job, so the follower count only changes when
-edited by hand. Once both secrets are set it updates every 6 hours. If the token
-ever stops working (a Facebook password change or a removed permission can do
-that), the run fails and GitHub emails you. Repeat these steps and replace the
-secret.
+Set up 13 Dec 2026. The job reads the exact follower count every 6 hours through
+the Meta app **CtrlAltAlex Stats** (app ID 1145727101661270, development mode, read-only
+permissions `instagram_basic`, `pages_show_list`, `pages_read_engagement`), using a
+token for the **Ctrlaltalex** Facebook Page (ID 923929844129385), which @ctrlaltalex
+is linked to.
 
-The token below is a **Page access token, which never expires** when it is made
-from a long-lived user token. It needs your Instagram to be a Creator or Business
-account linked to a Facebook Page.
+- `IG_USER_ID` is the Instagram account ID, 17841468385923061. It isn't a credential.
+- `IG_ACCESS_TOKEN` is the Page's access token. It never expires, but Meta stops it
+  reading data about 90 days after you last approved the app (first cut-off:
+  **13 Mar 2027**).
 
-1. At [developers.facebook.com](https://developers.facebook.com/apps/) create an
-   app (any name, e.g. "ctrlaltalex stats"). It can stay in development mode
-   because it only reads your own account.
-2. Open the [Graph API Explorer](https://developers.facebook.com/tools/explorer/),
-   pick that app, choose **User Token** and add the permissions
-   `pages_show_list`, `pages_read_engagement`, `instagram_basic` and
-   `business_management`. Click **Generate Access Token** and tick your Page and
-   Instagram account.
-3. Paste that token into the
-   [Access Token Debugger](https://developers.facebook.com/tools/debug/accesstoken/)
-   and click **Extend Access Token**. Copy the long-lived token it gives you.
-4. Back in the Explorer, paste the long-lived token into the token box and run
-   `GET me/accounts?fields=name,access_token,instagram_business_account`.
-   From your Page's entry, take:
-   - `access_token` → secret **`IG_ACCESS_TOKEN`**
-   - `instagram_business_account.id` → secret **`IG_USER_ID`**
-5. Check that token in the debugger: **Expires** should say **Never**.
-6. Add both under **Settings → Secrets and variables → Actions**, or from a terminal:
+You get an email from GitHub (a failed run) in two cases:
+- two weeks before that cut-off;
+- if the token stops working early, for example after a Facebook password change.
 
-   ```
-   gh secret set IG_USER_ID -R ControlAltAlex/ctrlaltalex-stats
-   gh secret set IG_ACCESS_TOKEN -R ControlAltAlex/ctrlaltalex-stats
-   ```
+Either way, make a new token:
 
-   Each one asks you to paste the value, so it never ends up in your shell history.
-7. Run **Refresh social counts** from the Actions tab. The log should say
+1. Open the [Graph API Explorer](https://developers.facebook.com/tools/explorer/?app_id=1145727101661270)
+   (app **CtrlAltAlex Stats**). The three permissions above should be listed; add
+   any that are missing.
+2. Click **Generate Access Token**, then tick the Ctrlaltalex Page and @ctrlaltalex.
+3. Click the **ⓘ** at the left of the token box, then **Open in Access Token Tool**.
+   At the bottom of the page, click **Extend Access Token** and copy the long-lived token.
+4. In this folder run `node scripts/set-ig-token.mjs` and press Enter. It reads the
+   token from the clipboard and finds the Page. Then it checks that the Page token
+   can read your followers and saves both secrets.
+   - If the GitHub CLI isn't signed in, it puts the Page token on your clipboard and
+     opens GitHub's "New secret" page. Name it `IG_ACCESS_TOKEN`, paste it, save it,
+     then copy something else.
+5. Run **Refresh social counts** from the Actions tab. The log should say
    `ok instagram  NNNNN followers`.
+
+`me/accounts` comes back empty for this Page because it sits in a business portfolio,
+which is why the helper asks for the Page by ID instead.
 
 Run it locally with `node scripts/update-stats.mjs`, or trigger it from the Actions tab.
