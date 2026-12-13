@@ -34,6 +34,7 @@ const IG_HANDLE     = process.env.IG_HANDLE          || 'ctrlaltalex';
 const UA = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36';
 
 const log = [];
+let tokenBroke = false;   // set when an Instagram token is present but rejected
 function note(platform, ok, detail) {
   log.push(`${ok ? '  ok  ' : ' skip '} ${platform.padEnd(10)} ${detail}`);
 }
@@ -156,14 +157,20 @@ async function instagram(prev) {
   }
 
   try {
-    const url = `https://graph.facebook.com/v21.0/${id}?fields=followers_count,media_count&access_token=${token}`;
+    // Unversioned, so it follows the app's default Graph API version and
+    // never breaks when an old version is retired.
+    const url = `https://graph.facebook.com/${id}?fields=followers_count,media_count&access_token=${token}`;
     const res = await fetch(url);
     const body = await res.json();
     if (!res.ok) throw new Error(body?.error?.message || `HTTP ${res.status}`);
+    if (!Number.isFinite(body.followers_count)) throw new Error('no followers_count in response');
     note('instagram', true, `${body.followers_count} followers`);
-    return { ...prev, followers: body.followers_count ?? prev.followers };
+    return { ...prev, followers: body.followers_count };
   } catch (err) {
     note('instagram', false, `Graph API failed (${err.message}) — keeping previous value`);
+    // With a token set, a failure means the token broke (password change,
+    // permission removed). Flag it so the workflow fails and GitHub emails.
+    tokenBroke = true;
     return prev;
   }
 }
@@ -197,4 +204,9 @@ if (changed) {
   console.log('\nstats.json updated.');
 } else {
   console.log('\nNo count changed; stats.json left as is.');
+}
+
+// Tell the workflow, which fails the run (after committing the other counts).
+if (tokenBroke && process.env.GITHUB_OUTPUT) {
+  await writeFile(process.env.GITHUB_OUTPUT, 'ig_failed=true\n', { flag: 'a' });
 }

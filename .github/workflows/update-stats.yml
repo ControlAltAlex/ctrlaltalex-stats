@@ -22,6 +22,7 @@ jobs:
           node-version: 22
 
       - name: Fetch counts
+        id: fetch
         env:
           # All optional. Without them the job still updates TikTok and
           # YouTube subscribers from public pages.
@@ -37,3 +38,11 @@ jobs:
           git add data/stats.json
           git diff --staged --quiet || git commit -m "chore: refresh social counts"
           git push
+
+      # A failed scheduled run makes GitHub email the account owner, so a
+      # broken Instagram token gets noticed instead of the count freezing.
+      - name: Flag a broken Instagram token
+        if: steps.fetch.outputs.ig_failed == 'true'
+        run: |
+          echo "::error::Instagram's API rejected IG_ACCESS_TOKEN, so the follower count was not updated. Make a new token (see README) and replace the secret."
+          exit 1
